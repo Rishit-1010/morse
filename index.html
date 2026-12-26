@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Morse Code Translator &amp; Paper-Tape Recorder — 3D Navigable Viewer</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: rgba(15, 23, 42, 0.84);
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --amber: #f59e0b;
+      --green: #84cc16;
+      --red: #ef4444;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1120 75%);
+      color: var(--text);
+      font-family: var(--sans);
+      user-select: none;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+    }
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .pin-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+      transition: transform 0.15s, border-color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .pin-label:hover, .pin-label.active {
+      border-color: var(--amber);
+      background: rgba(30, 41, 59, 0.96);
+      transform: translate(-50%, -108%) scale(1.04);
+    }
+    .pin-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Top Header */
+    .topbar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 334px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .status-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .led-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+      transition: background 0.05s, box-shadow 0.05s;
+    }
+    .led-dot.on {
+      background: #fbbf24;
+      box-shadow: 0 0 10px #fbbf24;
+    }
+
+    /* Right Tools Sidebar */
+    .sidebar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      bottom: 14px;
+      width: 308px;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      overflow-y: auto;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .section {
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .section:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .section-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: var(--sans);
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    button:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    button.primary:hover {
+      background: #0369a1;
+    }
+    button.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+    button.tap-key {
+      width: 100%;
+      padding: 10px;
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.22), rgba(153, 27, 27, 0.25));
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+    button.tap-key.pressed {
+      background: rgba(239, 68, 68, 0.5);
+      border-color: #f87171;
+      color: #ffffff;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 6px;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.65);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      text-transform: uppercase;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    /* Info Card */
+    .info-card {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .info-card strong {
+      display: block;
+      font-size: 12.5px;
+      color: #f8fafc;
+    }
+    .info-card .pin-tag {
+      display: inline-block;
+      margin: 3px 0 5px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--accent);
+    }
+    .info-card p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    /* Bottom Tape Readout */
+    .bottom-hud {
+      position: fixed;
+      left: 14px;
+      right: 334px;
+      bottom: 14px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .morse-stream {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .morse-badge {
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(132, 204, 22, 0.16);
+      border: 1px solid rgba(132, 204, 22, 0.45);
+      color: #bef264;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .morse-symbols {
+      font-family: var(--mono);
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .morse-symbols span.active-sym {
+      color: var(--amber);
+      text-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+      font-weight: 700;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+  </style>
+  <!-- Three.js is loaded from the jsDelivr CDN (version pinned to 0.170.0), so no node_modules folder is needed -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="labels-layer"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>Morse Code Translator &amp; Paper-Tape Recorder — 3D Viewer</h1>
+      <p>Orbit: Left-drag &bull; Pan: Right-drag &bull; Zoom: Scroll &bull; Tap Key: Hold Spacebar or 3D Button</p>
+    </div>
+    <div class="status-pills">
+      <div class="pill"><span id="led-indicator" class="led-dot"></span> D13 LED</div>
+      <div class="pill" id="servo-angle-pill">Servo D9: 120&deg;</div>
+      <div class="pill" id="motor-pill">Motor: ON</div>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <div class="section">
+      <div class="section-title">Print Message (English &rarr; Morse)</div>
+      <div class="input-group">
+        <input id="msg-input" type="text" value="SOS" maxlength="24" aria-label="Message to print in Morse" />
+        <button id="btn-print" class="primary">Print</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btn-play-pause" class="active">Pause</button>
+        <button id="btn-replay-sos">Replay SOS</button>
+        <button id="btn-clear-tape">Clear Tape</button>
+      </div>
+      <div class="slider-row">
+        <span>UNIT_MS: <strong id="unit-val">250</strong> ms</span>
+        <input id="unit-slider" type="range" min="100" max="360" step="10" value="250" />
+      </div>
+      <div class="toggle-row">
+        <span>900 Hz Buzzer (D8)</span>
+        <button id="btn-sound">Sound: OFF</button>
+      </div>
+      <div class="toggle-row">
+        <span>Gearbox Motor (Battery)</span>
+        <button id="btn-motor" class="active">Motor: ON</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Tools &amp; Inspection</div>
+      <div class="slider-row" style="margin-top:0;">
+        <span>Exploded View: <strong id="explode-val">0%</strong></span>
+        <input id="explode-slider" type="range" min="0" max="100" value="0" />
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btn-explode-toggle">Explode</button>
+        <button id="btn-labels" class="active">Labels: ON</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button data-view="solid" class="view-btn active">Solid</button>
+        <button data-view="xray" class="view-btn">X-Ray</button>
+        <button data-view="wireframe" class="view-btn">Wireframe</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Camera Presets</div>
+      <div class="btn-row">
+        <button data-cam="iso">Isometric</button>
+        <button data-cam="front">Front (Tape Exit)</button>
+        <button data-cam="left">Gearbox Side</button>
+        <button data-cam="right">Drive Gear</button>
+        <button data-cam="top">Top</button>
+        <button data-cam="servo">Servo &amp; Pen</button>
+        <button data-cam="electronics">Arduino &amp; Board</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Manual Key (Morse &rarr; English)</div>
+      <button id="btn-tap-key" class="tap-key">Hold to Tap Morse (or Space)</button>
+      <div id="decoded-box" style="margin-top:8px;font-family:var(--mono);font-size:12px;color:#cbd5e1;">
+        Decoded: <span id="decoded-text" style="color:#38bdf8;font-weight:700;">—</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Selected Component</div>
+      <div class="info-card" id="info-card">
+        <strong>Click any label pin</strong>
+        <span class="pin-tag">3D Hardware Inspector</span>
+        <p>Select a component hotspot in the 3D scene to inspect its wiring, role, and mechanical connection.</p>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="bottom-hud">
+    <div class="morse-stream">
+      <span class="morse-badge" id="tx-badge">PRINTING: SOS</span>
+      <div class="morse-symbols" id="morse-symbols">... --- ...</div>
+    </div>
+    <div class="hint">1 unit dot &bull; 3 units dash &bull; 50&deg; pen down / 120&deg; up</div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { buildMorseMachine, COMPONENT_INFO } from './morseModel.js';
+
+    const MORSE_TABLE = {
+      A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.',
+      G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..',
+      M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.',
+      S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-',
+      Y: '-.--', Z: '--..',
+      '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
+      '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
+    };
+    const REVERSE_MORSE = Object.fromEntries(Object.entries(MORSE_TABLE).map(([k, v]) => [v, k]));
+
+    // -------------------------------------------------------------------------
+    // THREE.JS SCENE SETUP
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(-4.8, 4.3, 6.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(-0.6, 1.1, 0.3);
+    controls.minDistance = 2.2;
+    controls.maxDistance = 18;
+    controls.maxPolarAngle = Math.PI * 0.495;
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.85);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.0);
+    keyLight.position.set(6, 10, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    const d = 7;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    rimLight.position.set(-7, 5, -6);
+    scene.add(rimLight);
+
+    // Workbench Floor + Subtle Grid
+    const desk = new THREE.Mesh(
+      new THREE.CylinderGeometry(9.5, 9.5, 0.16, 64),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.08 })
+    );
+    desk.position.set(-0.4, -0.08, 0.2);
+    desk.receiveShadow = true;
+    scene.add(desk);
+
+    const grid = new THREE.GridHelper(16, 32, 0x334155, 0x1e293b);
+    grid.position.y = 0.002;
+    scene.add(grid);
+
+    // Build Machine
+    const machine = buildMorseMachine(THREE);
+    scene.add(machine.root);
+
+    // -------------------------------------------------------------------------
+    // WEB AUDIO 900 Hz BUZZER
+    // -------------------------------------------------------------------------
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let soundEnabled = false;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc = audioCtx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.value = 900;
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0;
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function setBuzzerAudio(on) {
+      if (!soundEnabled || !gainNode || !audioCtx) return;
+      gainNode.gain.setTargetAtTime(on ? 0.045 : 0, audioCtx.currentTime, 0.008);
+    }
+
+    // -------------------------------------------------------------------------
+    // MORSE ENCODING TIMELINE (English -> Morse)
+    // -------------------------------------------------------------------------
+    let unitMs = 250;
+    let currentMessage = 'SOS';
+    let timeline = [];
+    let totalDurationMs = 0;
+    let playheadMs = 0;
+    let isPlaying = true;
+    let motorOn = true;
+
+    function buildTimeline(text) {
+      const clean = (text || 'SOS').toUpperCase().replace(/[^A-Z0-9 ]/g, '');
+      const events = [];
+      let t = 300; // small lead-in
+      const chars = clean.split('');
+
+      chars.forEach((ch, idx) => {
+        if (ch === ' ') {
+          t += unitMs * 4; // +3 from previous letter = 7 units word gap
+          return;
+        }
+        const code = MORSE_TABLE[ch];
+        if (!code) return;
+        for (let i = 0; i < code.length; i++) {
+          const sym = code[i];
+          const dur = sym === '.' ? unitMs : unitMs * 3;
+          events.push({ start: t, end: t + dur, char: ch, sym, code });
+          t += dur + unitMs; // 1 unit intra-character gap
+        }
+        if (idx < chars.length - 1) {
+          t += unitMs * 2; // total 3 units between letters
+        }
+      });
+
+      t += unitMs * 7; // trailing blank tape before loop
+      timeline = events;
+      totalDurationMs = Math.max(t, 1500);
+      playheadMs = 0;
+      document.getElementById('tx-badge').textContent = `PRINTING: ${clean || 'SOS'}`;
+      renderMorseStream(-1);
+    }
+
+    function renderMorseStream(activeIdx) {
+      const el = document.getElementById('morse-symbols');
+      el.innerHTML = timeline
+        .map((ev, i) => `<span class="${i === activeIdx ? 'active-sym' : ''}">${ev.sym === '.' ? '&bull;' : '&mdash;'}</span>`)
+        .join(' ');
+    }
+
+    buildTimeline('SOS');
+
+    // -------------------------------------------------------------------------
+    // MANUAL MORSE KEY (Morse -> English)
+    // -------------------------------------------------------------------------
+    let keyDown = false;
+    let keyDownAt = 0;
+    let lastKeyUpAt = 0;
+    let currentPattern = '';
+    let decodedOut = '';
+
+    function handleKeyDown() {
+      if (keyDown) return;
+      keyDown = true;
+      keyDownAt = performance.now();
+      document.getElementById('btn-tap-key').classList.add('pressed');
+    }
+
+    function handleKeyUp() {
+      if (!keyDown) return;
+      keyDown = false;
+      const dur = performance.now() - keyDownAt;
+      lastKeyUpAt = performance.now();
+      currentPattern += dur < 400 ? '.' : '-';
+      document.getElementById('btn-tap-key').classList.remove('pressed');
+      document.getElementById('decoded-text').textContent = `${decodedOut} [${currentPattern}]`;
+    }
+
+    const tapBtn = document.getElementById('btn-tap-key');
+    tapBtn.addEventListener('pointerdown', handleKeyDown);
+    window.addEventListener('pointerup', handleKeyUp);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        handleKeyDown();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        handleKeyUp();
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 3D COMPONENT LABELS & CAMERA PRESETS
+    // -------------------------------------------------------------------------
+    let labelsVisible = true;
+    let activeComponentId = null;
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelEls = new Map();
+
+    COMPONENT_INFO.forEach((info) => {
+      const btn = document.createElement('button');
+      btn.className = 'pin-label';
+      btn.innerHTML = `<span class="pin-dot"></span><span>${info.name}</span>`;
+      btn.addEventListener('click', () => {
+        activeComponentId = info.id;
+        labelEls.forEach((el, id) => el.classList.toggle('active', id === info.id));
+        animateCameraTo(info.camPos, info.target);
+        document.getElementById('info-card').innerHTML = `
+          <strong>${info.name}</strong>
+          <span class="pin-tag">${info.pin}</span>
+          <p>${info.desc}</p>
+        `;
+      });
+      labelsLayer.appendChild(btn);
+      labelEls.set(info.id, btn);
+    });
+
+    let camAnim = null;
+    function animateCameraTo(pos, target) {
+      camAnim = {
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(...pos),
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...target),
+        t: 0,
+      };
+    }
+
+    const CAM_PRESETS = {
+      iso: { pos: [-4.8, 4.3, 6.2], target: [-0.6, 1.1, 0.3] },
+      front: { pos: [-0.5, 2.0, 5.8], target: [-0.5, 1.2, 0.6] },
+      left: { pos: [5.2, 2.2, 1.5], target: [1.0, 1.0, 0.0] },
+      right: { pos: [-4.2, 2.2, 2.6], target: [-0.4, 1.1, 0.2] },
+      top: { pos: [-0.9, 8.2, 0.8], target: [-0.9, 0.8, 0.3] },
+      servo: { pos: [-2.4, 3.6, 4.2], target: [-0.45, 2.3, 1.2] },
+      electronics: { pos: [-5.2, 3.4, 3.4], target: [-3.1, 0.3, 0.5] },
+    };
+
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = CAM_PRESETS[btn.dataset.cam];
+        if (p) animateCameraTo(p.pos, p.target);
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    // UI CONTROLS
+    // -------------------------------------------------------------------------
+    document.getElementById('btn-print').addEventListener('click', () => {
+      currentMessage = document.getElementById('msg-input').value.trim() || 'SOS';
+      machine.clearTape();
+      buildTimeline(currentMessage);
+      isPlaying = true;
+      document.getElementById('btn-play-pause').textContent = 'Pause';
+      document.getElementById('btn-play-pause').classList.add('active');
+    });
+
+    document.getElementById('msg-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-print').click();
+    });
+
+    document.getElementById('btn-play-pause').addEventListener('click', (e) => {
+      isPlaying = !isPlaying;
+      e.target.textContent = isPlaying ? 'Pause' : 'Play';
+      e.target.classList.toggle('active', isPlaying);
+    });
+
+    document.getElementById('btn-replay-sos').addEventListener('click', () => {
+      document.getElementById('msg-input').value = 'SOS';
+      currentMessage = 'SOS';
+      machine.clearTape();
+      buildTimeline('SOS');
+      isPlaying = true;
+      document.getElementById('btn-play-pause').textContent = 'Pause';
+      document.getElementById('btn-play-pause').classList.add('active');
+    });
+
+    document.getElementById('btn-clear-tape').addEventListener('click', () => machine.clearTape());
+
+    document.getElementById('unit-slider').addEventListener('input', (e) => {
+      unitMs = Number(e.target.value);
+      document.getElementById('unit-val').textContent = unitMs;
+      buildTimeline(currentMessage);
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      if (soundEnabled) ensureAudio();
+      else setBuzzerAudio(false);
+      e.target.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+      e.target.classList.toggle('active', soundEnabled);
+    });
+
+    document.getElementById('btn-motor').addEventListener('click', (e) => {
+      motorOn = !motorOn;
+      e.target.textContent = motorOn ? 'Motor: ON' : 'Motor: OFF';
+      e.target.classList.toggle('active', motorOn);
+      document.getElementById('motor-pill').textContent = motorOn ? 'Motor: ON' : 'Motor: OFF';
+    });
+
+    const explodeSlider = document.getElementById('explode-slider');
+    const explodeBtn = document.getElementById('btn-explode-toggle');
+    function updateExplode(val) {
+      explodeSlider.value = val;
+      document.getElementById('explode-val').textContent = `${val}%`;
+      machine.setExplode(val / 100);
+      explodeBtn.textContent = val > 10 ? 'Assemble' : 'Explode';
+      explodeBtn.classList.toggle('active', val > 10);
+    }
+    explodeSlider.addEventListener('input', (e) => updateExplode(Number(e.target.value)));
+    explodeBtn.addEventListener('click', () => {
+      updateExplode(Number(explodeSlider.value) > 10 ? 0 : 100);
+    });
+
+    document.getElementById('btn-labels').addEventListener('click', (e) => {
+      labelsVisible = !labelsVisible;
+      e.target.textContent = labelsVisible ? 'Labels: ON' : 'Labels: OFF';
+      e.target.classList.toggle('active', labelsVisible);
+      labelsLayer.style.display = labelsVisible ? 'block' : 'none';
+    });
+
+    document.querySelectorAll('.view-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        machine.setViewStyle(btn.dataset.view);
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    // RENDER LOOP
+    // -------------------------------------------------------------------------
+    let lastTime = performance.now();
+    let lastActiveIdx = -2;
+    const projVec = new THREE.Vector3();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Manual key letter/word gap decoding
+      if (!keyDown && currentPattern.length > 0 && now - lastKeyUpAt > 800) {
+        decodedOut += REVERSE_MORSE[currentPattern] || '?';
+        currentPattern = '';
+        document.getElementById('decoded-text').textContent = decodedOut;
+      }
+      if (!keyDown && currentPattern.length === 0 && decodedOut.length > 0 && !decodedOut.endsWith(' ') && now - lastKeyUpAt > 2000) {
+        decodedOut += ' ';
+        document.getElementById('decoded-text').textContent = decodedOut;
+      }
+
+      // Advance auto-print playhead
+      let autoMark = false;
+      let activeIdx = -1;
+      if (isPlaying && totalDurationMs > 0) {
+        playheadMs = (playheadMs + dt * 1000) % totalDurationMs;
+        for (let i = 0; i < timeline.length; i++) {
+          const ev = timeline[i];
+          if (playheadMs >= ev.start && playheadMs <= ev.end) {
+            autoMark = true;
+            activeIdx = i;
+            break;
+          }
+        }
+      }
+
+      if (activeIdx !== lastActiveIdx) {
+        lastActiveIdx = activeIdx;
+        renderMorseStream(activeIdx);
+      }
+
+      const markActive = autoMark || keyDown;
+      machine.setPenAngle(autoMark, dt);
+      machine.stepTape(dt, motorOn, autoMark);
+      machine.setLedAndButton(markActive, keyDown);
+      setBuzzerAudio(markActive);
+
+      document.getElementById('led-indicator').classList.toggle('on', markActive);
+      document.getElementById('servo-angle-pill').innerHTML = autoMark ? 'Servo D9: 50&deg; (DOWN)' : 'Servo D9: 120&deg; (UP)';
+
+      // Smooth camera transition
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + dt * 2.8);
+        const ease = 1 - Math.pow(1 - camAnim.t, 3);
+        camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
+        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Update projected 3D hotspot pins
+      if (labelsVisible) {
+        const explodeFactor = Number(explodeSlider.value) / 100;
+        COMPONENT_INFO.forEach((info) => {
+          const el = labelEls.get(info.id);
+          projVec.set(info.anchor[0], info.anchor[1] + explodeFactor * 0.4, info.anchor[2]);
+          projVec.project(camera);
+          if (projVec.z > 1) {
+            el.style.display = 'none';
+          } else {
+            el.style.display = 'flex';
+            const x = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+          }
+        });
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
